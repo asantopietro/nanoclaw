@@ -22,6 +22,7 @@ Single Node.js process that connects to WhatsApp, routes messages to Claude Agen
 | `src/types.ts` | Shared interfaces (Channel, RegisteredGroup, NewMessage) |
 | `groups/{name}/CLAUDE.md` | Per-group memory (isolated) |
 | `container/skills/agent-browser.md` | Browser automation tool (available to all agents via Bash) |
+| `docs/k8s-deployment-feasibility.md` | k8s deployment feasibility assessment for lab1 cluster |
 
 ## Architecture
 
