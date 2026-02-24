@@ -2,12 +2,15 @@ import fs from 'fs';
 import path from 'path';
 
 import {
+  API_KEY,
+  API_PORT,
   ASSISTANT_NAME,
   IDLE_TIMEOUT,
   MAIN_GROUP_FOLDER,
   POLL_INTERVAL,
   TRIGGER_PATTERN,
 } from './config.js';
+import { ApiChannel } from './channels/api.js';
 import { WhatsAppChannel } from './channels/whatsapp.js';
 import {
   ContainerOutput,
@@ -446,9 +449,22 @@ async function main(): Promise<void> {
   };
 
   // Create and connect channels
-  whatsapp = new WhatsAppChannel(channelOpts);
-  channels.push(whatsapp);
-  await whatsapp.connect();
+  try {
+    whatsapp = new WhatsAppChannel(channelOpts);
+    channels.push(whatsapp);
+    await whatsapp.connect();
+  } catch (err) {
+    logger.warn({ err }, 'WhatsApp connection failed, continuing without it');
+  }
+
+  if (API_PORT > 0 && API_KEY) {
+    const apiChannel = new ApiChannel(API_PORT, {
+      ...channelOpts,
+      registerGroup,
+    });
+    channels.push(apiChannel);
+    await apiChannel.connect();
+  }
 
   // Start subsystems (independently of connection handler)
   startSchedulerLoop({

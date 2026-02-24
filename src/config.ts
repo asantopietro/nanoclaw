@@ -83,3 +83,8 @@ export const K8S_AGENT_RESOURCE_LIMITS = {
 // Uses system timezone by default
 export const TIMEZONE =
   process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+// --- API channel config ---
+export const API_PORT = parseInt(process.env.API_PORT || '0', 10);
+export const API_KEY = process.env.API_KEY || '';
+export const API_DEFAULT_GROUP = process.env.API_DEFAULT_GROUP || 'main';
