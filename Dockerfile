@@ -18,6 +18,9 @@ RUN npm prune --production
 COPY container/skills/ ./container/skills/
 COPY container/agent-runner/src/ ./container/agent-runner/src/
 
-RUN mkdir -p /app/data /app/store /app/groups
+RUN mkdir -p /app/data /app/store /app/groups \
+    && chown -R node:node /app/data /app/store /app/groups
+
+USER node
 
 ENTRYPOINT ["node", "dist/index.js"]

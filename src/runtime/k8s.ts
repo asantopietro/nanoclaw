@@ -147,22 +147,29 @@ export class K8sRuntime implements ContainerRuntime {
 
     // Prepare IPC input file (k8s agents read from file instead of stdin)
     const groupIpcDir = resolveGroupIpcPath(group.folder);
-    fs.mkdirSync(path.join(groupIpcDir, 'input'), { recursive: true });
-    fs.mkdirSync(path.join(groupIpcDir, 'messages'), { recursive: true });
-    fs.mkdirSync(path.join(groupIpcDir, 'tasks'), { recursive: true });
+    for (const sub of ['input', 'messages', 'tasks']) {
+      const dir = path.join(groupIpcDir, sub);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.chmodSync(dir, 0o777);
+    }
 
     const containerInputForFile: ContainerInput = { ...input };
     delete containerInputForFile.secrets;
     const inputFilePath = path.join(groupIpcDir, 'input', '_container_input.json');
     const tempInputPath = `${inputFilePath}.tmp`;
-    fs.writeFileSync(tempInputPath, JSON.stringify(containerInputForFile));
+    fs.writeFileSync(tempInputPath, JSON.stringify(containerInputForFile), { mode: 0o666 });
     fs.renameSync(tempInputPath, inputFilePath);
 
     const groupDir = resolveGroupFolderPath(group.folder);
-    fs.mkdirSync(path.join(groupDir, 'logs'), { recursive: true });
+    const logsDir = path.join(groupDir, 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    fs.chmodSync(groupDir, 0o777);
+    fs.chmodSync(logsDir, 0o777);
 
     const groupSessionsDir = path.join(DATA_DIR, 'sessions', group.folder, '.claude');
     fs.mkdirSync(groupSessionsDir, { recursive: true });
+    fs.chmodSync(path.join(DATA_DIR, 'sessions', group.folder), 0o777);
+    fs.chmodSync(groupSessionsDir, 0o777);
     const settingsFile = path.join(groupSessionsDir, 'settings.json');
     if (!fs.existsSync(settingsFile)) {
       fs.writeFileSync(settingsFile, JSON.stringify({
