@@ -70,6 +70,7 @@ export const K8S_NAMESPACE = process.env.K8S_NAMESPACE || 'nanoclaw';
 export const K8S_SECRET_NAME = process.env.K8S_SECRET_NAME || 'nanoclaw-agent-secrets';
 export const K8S_PVC_NAME = process.env.K8S_PVC_NAME || 'nanoclaw-data';
 export const K8S_SERVICE_ACCOUNT = process.env.K8S_SERVICE_ACCOUNT || 'nanoclaw-orchestrator';
+export const K8S_REGISTRY_SECRET = process.env.K8S_REGISTRY_SECRET || '';
 export const K8S_NODE_SELECTOR: Record<string, string> | undefined =
   process.env.K8S_NODE_SELECTOR ? JSON.parse(process.env.K8S_NODE_SELECTOR) : undefined;
 export const K8S_AGENT_NODE_SELECTOR: Record<string, string> | undefined =

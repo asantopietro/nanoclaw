@@ -11,6 +11,7 @@ import {
   K8S_AGENT_RESOURCE_LIMITS,
   K8S_NAMESPACE,
   K8S_PVC_NAME,
+  K8S_REGISTRY_SECRET,
   K8S_SECRET_NAME,
   K8S_SERVICE_ACCOUNT,
   TIMEZONE,
@@ -110,6 +111,7 @@ export async function createAgentJob(spec: AgentJobSpec): Promise<void> {
         spec: {
           serviceAccountName: K8S_SERVICE_ACCOUNT,
           restartPolicy: 'Never',
+          ...(K8S_REGISTRY_SECRET && { imagePullSecrets: [{ name: K8S_REGISTRY_SECRET }] }),
           ...(K8S_AGENT_NODE_SELECTOR && { nodeSelector: K8S_AGENT_NODE_SELECTOR }),
           securityContext: {
             runAsNonRoot: true,
