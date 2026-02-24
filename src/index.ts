@@ -11,7 +11,6 @@ import {
   TRIGGER_PATTERN,
 } from './config.js';
 import { ApiChannel } from './channels/api.js';
-import { WhatsAppChannel } from './channels/whatsapp.js';
 import {
   ContainerOutput,
   runContainerAgent,
@@ -51,7 +50,6 @@ let registeredGroups: Record<string, RegisteredGroup> = {};
 let lastAgentTimestamp: Record<string, string> = {};
 let messageLoopRunning = false;
 
-let whatsapp: WhatsAppChannel;
 const channels: Channel[] = [];
 const queue = new GroupQueue();
 
@@ -449,14 +447,6 @@ async function main(): Promise<void> {
   };
 
   // Create and connect channels
-  try {
-    whatsapp = new WhatsAppChannel(channelOpts);
-    channels.push(whatsapp);
-    await whatsapp.connect();
-  } catch (err) {
-    logger.warn({ err }, 'WhatsApp connection failed, continuing without it');
-  }
-
   if (API_PORT > 0 && API_KEY) {
     const apiChannel = new ApiChannel(API_PORT, {
       ...channelOpts,
@@ -490,7 +480,7 @@ async function main(): Promise<void> {
     },
     registeredGroups: () => registeredGroups,
     registerGroup,
-    syncGroupMetadata: (force) => whatsapp?.syncGroupMetadata(force) ?? Promise.resolve(),
+    syncGroupMetadata: () => Promise.resolve(),
     getAvailableGroups,
     writeGroupsSnapshot: (gf, im, ag, rj) => writeGroupsSnapshot(gf, im, ag, rj),
   });
