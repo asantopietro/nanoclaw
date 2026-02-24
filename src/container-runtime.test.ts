@@ -10,19 +10,29 @@ vi.mock('./logger.js', () => ({
   },
 }));
 
-// Mock child_process — store the mock fn so tests can configure it
+// Mock config to force Docker runtime
+vi.mock('./config.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./config.js')>();
+  return {
+    ...actual,
+    CONTAINER_RUNTIME: 'docker',
+  };
+});
+
+// Mock child_process
 const mockExecSync = vi.fn();
 vi.mock('child_process', () => ({
   execSync: (...args: unknown[]) => mockExecSync(...args),
+  exec: vi.fn(),
+  spawn: vi.fn(),
 }));
 
-import {
-  CONTAINER_RUNTIME_BIN,
-  readonlyMountArgs,
-  stopContainer,
-  ensureContainerRuntimeRunning,
-  cleanupOrphans,
-} from './container-runtime.js';
+// Mock mount-security
+vi.mock('./mount-security.js', () => ({
+  validateAdditionalMounts: vi.fn(() => []),
+}));
+
+import { DockerRuntime, readonlyMountArgs, stopContainerCmd } from './runtime/docker.js';
 import { logger } from './logger.js';
 
 beforeEach(() => {
@@ -38,63 +48,63 @@ describe('readonlyMountArgs', () => {
   });
 });
 
-describe('stopContainer', () => {
-  it('returns stop command using CONTAINER_RUNTIME_BIN', () => {
-    expect(stopContainer('nanoclaw-test-123')).toBe(
-      `${CONTAINER_RUNTIME_BIN} stop nanoclaw-test-123`,
+describe('stopContainerCmd', () => {
+  it('returns stop command using docker', () => {
+    expect(stopContainerCmd('nanoclaw-test-123')).toBe(
+      'docker stop nanoclaw-test-123',
     );
   });
 });
 
-// --- ensureContainerRuntimeRunning ---
+// --- DockerRuntime.ensureRunning ---
 
-describe('ensureContainerRuntimeRunning', () => {
-  it('does nothing when runtime is already running', () => {
+describe('DockerRuntime.ensureRunning', () => {
+  it('does nothing when runtime is already running', async () => {
     mockExecSync.mockReturnValueOnce('');
 
-    ensureContainerRuntimeRunning();
+    const runtime = new DockerRuntime();
+    await runtime.ensureRunning();
 
     expect(mockExecSync).toHaveBeenCalledTimes(1);
     expect(mockExecSync).toHaveBeenCalledWith(
-      `${CONTAINER_RUNTIME_BIN} info`,
+      'docker info',
       { stdio: 'pipe', timeout: 10000 },
     );
     expect(logger.debug).toHaveBeenCalledWith('Container runtime already running');
   });
 
-  it('throws when docker info fails', () => {
+  it('throws when docker info fails', async () => {
     mockExecSync.mockImplementationOnce(() => {
       throw new Error('Cannot connect to the Docker daemon');
     });
 
-    expect(() => ensureContainerRuntimeRunning()).toThrow(
+    const runtime = new DockerRuntime();
+    await expect(runtime.ensureRunning()).rejects.toThrow(
       'Container runtime is required but failed to start',
     );
     expect(logger.error).toHaveBeenCalled();
   });
 });
 
-// --- cleanupOrphans ---
+// --- DockerRuntime.cleanupOrphans ---
 
-describe('cleanupOrphans', () => {
-  it('stops orphaned nanoclaw containers', () => {
-    // docker ps returns container names, one per line
+describe('DockerRuntime.cleanupOrphans', () => {
+  it('stops orphaned nanoclaw containers', async () => {
     mockExecSync.mockReturnValueOnce('nanoclaw-group1-111\nnanoclaw-group2-222\n');
-    // stop calls succeed
     mockExecSync.mockReturnValue('');
 
-    cleanupOrphans();
+    const runtime = new DockerRuntime();
+    await runtime.cleanupOrphans();
 
-    // ps + 2 stop calls
     expect(mockExecSync).toHaveBeenCalledTimes(3);
     expect(mockExecSync).toHaveBeenNthCalledWith(
       2,
-      `${CONTAINER_RUNTIME_BIN} stop nanoclaw-group1-111`,
+      'docker stop nanoclaw-group1-111',
       { stdio: 'pipe' },
     );
     expect(mockExecSync).toHaveBeenNthCalledWith(
       3,
-      `${CONTAINER_RUNTIME_BIN} stop nanoclaw-group2-222`,
+      'docker stop nanoclaw-group2-222',
       { stdio: 'pipe' },
     );
     expect(logger.info).toHaveBeenCalledWith(
@@ -103,21 +113,23 @@ describe('cleanupOrphans', () => {
     );
   });
 
-  it('does nothing when no orphans exist', () => {
+  it('does nothing when no orphans exist', async () => {
     mockExecSync.mockReturnValueOnce('');
 
-    cleanupOrphans();
+    const runtime = new DockerRuntime();
+    await runtime.cleanupOrphans();
 
     expect(mockExecSync).toHaveBeenCalledTimes(1);
     expect(logger.info).not.toHaveBeenCalled();
   });
 
-  it('warns and continues when ps fails', () => {
+  it('warns and continues when ps fails', async () => {
     mockExecSync.mockImplementationOnce(() => {
       throw new Error('docker not available');
     });
 
-    cleanupOrphans(); // should not throw
+    const runtime = new DockerRuntime();
+    await runtime.cleanupOrphans();
 
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({ err: expect.any(Error) }),
@@ -125,16 +137,15 @@ describe('cleanupOrphans', () => {
     );
   });
 
-  it('continues stopping remaining containers when one stop fails', () => {
+  it('continues stopping remaining containers when one stop fails', async () => {
     mockExecSync.mockReturnValueOnce('nanoclaw-a-1\nnanoclaw-b-2\n');
-    // First stop fails
     mockExecSync.mockImplementationOnce(() => {
       throw new Error('already stopped');
     });
-    // Second stop succeeds
     mockExecSync.mockReturnValueOnce('');
 
-    cleanupOrphans(); // should not throw
+    const runtime = new DockerRuntime();
+    await runtime.cleanupOrphans();
 
     expect(mockExecSync).toHaveBeenCalledTimes(3);
     expect(logger.info).toHaveBeenCalledWith(

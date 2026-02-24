@@ -57,6 +57,7 @@ interface SDKUserMessage {
 
 const IPC_INPUT_DIR = '/workspace/ipc/input';
 const IPC_INPUT_CLOSE_SENTINEL = path.join(IPC_INPUT_DIR, '_close');
+const IPC_INPUT_FILE = path.join(IPC_INPUT_DIR, '_container_input.json');
 const IPC_POLL_MS = 500;
 
 /**
@@ -492,12 +493,21 @@ async function runQuery(
 
 async function main(): Promise<void> {
   let containerInput: ContainerInput;
+  const inputMode = process.env.NANOCLAW_INPUT_MODE || 'stdin';
 
   try {
-    const stdinData = await readStdin();
-    containerInput = JSON.parse(stdinData);
-    // Delete the temp file the entrypoint wrote — it contains secrets
-    try { fs.unlinkSync('/tmp/input.json'); } catch { /* may not exist */ }
+    if (inputMode === 'file') {
+      // k8s path: read input from PVC file written by orchestrator
+      log(`Reading input from file: ${IPC_INPUT_FILE}`);
+      const fileData = fs.readFileSync(IPC_INPUT_FILE, 'utf-8');
+      containerInput = JSON.parse(fileData);
+      try { fs.unlinkSync(IPC_INPUT_FILE); } catch { /* ignore */ }
+    } else {
+      // Docker path: read from stdin
+      const stdinData = await readStdin();
+      containerInput = JSON.parse(stdinData);
+      try { fs.unlinkSync('/tmp/input.json'); } catch { /* may not exist */ }
+    }
     log(`Received input for group: ${containerInput.groupFolder}`);
   } catch (err) {
     writeOutput({
@@ -511,9 +521,13 @@ async function main(): Promise<void> {
   // Build SDK env: merge secrets into process.env for the SDK only.
   // Secrets never touch process.env itself, so Bash subprocesses can't see them.
   const sdkEnv: Record<string, string | undefined> = { ...process.env };
-  for (const [key, value] of Object.entries(containerInput.secrets || {})) {
-    sdkEnv[key] = value;
+  if (containerInput.secrets) {
+    // Docker path: secrets delivered via stdin JSON
+    for (const [key, value] of Object.entries(containerInput.secrets)) {
+      sdkEnv[key] = value;
+    }
   }
+  // k8s path: secrets already in process.env via k8s Secret injection — sdkEnv inherits them
 
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const mcpServerPath = path.join(__dirname, 'ipc-mcp-stdio.js');

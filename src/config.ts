@@ -12,7 +12,7 @@ const envConfig = readEnvFile([
 ]);
 
 export const ASSISTANT_NAME =
-  process.env.ASSISTANT_NAME || envConfig.ASSISTANT_NAME || 'Andy';
+  process.env.ASSISTANT_NAME || envConfig.ASSISTANT_NAME || 'Hal';
 export const ASSISTANT_HAS_OWN_NUMBER =
   (process.env.ASSISTANT_HAS_OWN_NUMBER || envConfig.ASSISTANT_HAS_OWN_NUMBER) === 'true';
 export const POLL_INTERVAL = 2000;
@@ -62,6 +62,22 @@ export const TRIGGER_PATTERN = new RegExp(
   `^@${escapeRegex(ASSISTANT_NAME)}\\b`,
   'i',
 );
+
+// --- Kubernetes deployment config ---
+export const CONTAINER_RUNTIME: 'docker' | 'k8s' =
+  (process.env.CONTAINER_RUNTIME as 'docker' | 'k8s') || 'docker';
+export const K8S_NAMESPACE = process.env.K8S_NAMESPACE || 'nanoclaw';
+export const K8S_SECRET_NAME = process.env.K8S_SECRET_NAME || 'nanoclaw-agent-secrets';
+export const K8S_PVC_NAME = process.env.K8S_PVC_NAME || 'nanoclaw-data';
+export const K8S_SERVICE_ACCOUNT = process.env.K8S_SERVICE_ACCOUNT || 'nanoclaw-orchestrator';
+export const K8S_NODE_SELECTOR: Record<string, string> | undefined =
+  process.env.K8S_NODE_SELECTOR ? JSON.parse(process.env.K8S_NODE_SELECTOR) : undefined;
+export const K8S_AGENT_NODE_SELECTOR: Record<string, string> | undefined =
+  process.env.K8S_AGENT_NODE_SELECTOR ? JSON.parse(process.env.K8S_AGENT_NODE_SELECTOR) : undefined;
+export const K8S_AGENT_RESOURCE_LIMITS = {
+  cpu: process.env.K8S_AGENT_CPU_LIMIT || '2',
+  memory: process.env.K8S_AGENT_MEMORY_LIMIT || '4Gi',
+};
 
 // Timezone for scheduled tasks (cron expressions, etc.)
 // Uses system timezone by default

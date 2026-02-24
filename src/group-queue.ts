@@ -5,6 +5,10 @@ import path from 'path';
 import { DATA_DIR, MAX_CONCURRENT_CONTAINERS } from './config.js';
 import { logger } from './logger.js';
 
+export type ContainerHandle =
+  | { type: 'docker'; process: ChildProcess; name: string }
+  | { type: 'k8s'; jobName: string; namespace: string; name: string };
+
 interface QueuedTask {
   id: string;
   groupJid: string;
@@ -20,7 +24,7 @@ interface GroupState {
   isTaskContainer: boolean;
   pendingMessages: boolean;
   pendingTasks: QueuedTask[];
-  process: ChildProcess | null;
+  handle: ContainerHandle | null;
   containerName: string | null;
   groupFolder: string | null;
   retryCount: number;
@@ -43,7 +47,7 @@ export class GroupQueue {
         isTaskContainer: false,
         pendingMessages: false,
         pendingTasks: [],
-        process: null,
+        handle: null,
         containerName: null,
         groupFolder: null,
         retryCount: 0,
@@ -125,8 +129,15 @@ export class GroupQueue {
 
   registerProcess(groupJid: string, proc: ChildProcess, containerName: string, groupFolder?: string): void {
     const state = this.getGroup(groupJid);
-    state.process = proc;
+    state.handle = { type: 'docker', process: proc, name: containerName };
     state.containerName = containerName;
+    if (groupFolder) state.groupFolder = groupFolder;
+  }
+
+  registerHandle(groupJid: string, handle: ContainerHandle, groupFolder?: string): void {
+    const state = this.getGroup(groupJid);
+    state.handle = handle;
+    state.containerName = handle.name;
     if (groupFolder) state.groupFolder = groupFolder;
   }
 
@@ -211,7 +222,7 @@ export class GroupQueue {
       this.scheduleRetry(groupJid, state);
     } finally {
       state.active = false;
-      state.process = null;
+      state.handle = null;
       state.containerName = null;
       state.groupFolder = null;
       this.activeCount--;
@@ -238,7 +249,7 @@ export class GroupQueue {
     } finally {
       state.active = false;
       state.isTaskContainer = false;
-      state.process = null;
+      state.handle = null;
       state.containerName = null;
       state.groupFolder = null;
       this.activeCount--;
@@ -322,12 +333,17 @@ export class GroupQueue {
     this.shuttingDown = true;
 
     // Count active containers but don't kill them — they'll finish on their own
-    // via idle timeout or container timeout. The --rm flag cleans them up on exit.
+    // via idle timeout or container timeout. The --rm flag / TTL cleans them up.
     // This prevents WhatsApp reconnection restarts from killing working agents.
     const activeContainers: string[] = [];
-    for (const [jid, state] of this.groups) {
-      if (state.process && !state.process.killed && state.containerName) {
-        activeContainers.push(state.containerName);
+    for (const [_jid, state] of this.groups) {
+      if (!state.handle) continue;
+      if (state.handle.type === 'docker') {
+        if (!state.handle.process.killed && state.containerName) {
+          activeContainers.push(state.containerName);
+        }
+      } else {
+        activeContainers.push(state.handle.jobName);
       }
     }
 

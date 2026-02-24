@@ -15,7 +15,7 @@ import {
   writeGroupsSnapshot,
   writeTasksSnapshot,
 } from './container-runner.js';
-import { cleanupOrphans, ensureContainerRuntimeRunning } from './container-runtime.js';
+import { getRuntime } from './container-runtime.js';
 import {
   getAllChats,
   getAllRegisteredGroups,
@@ -415,13 +415,14 @@ function recoverPendingMessages(): void {
   }
 }
 
-function ensureContainerSystemRunning(): void {
-  ensureContainerRuntimeRunning();
-  cleanupOrphans();
+async function ensureContainerSystemRunning(): Promise<void> {
+  const runtime = getRuntime();
+  await runtime.ensureRunning();
+  await runtime.cleanupOrphans();
 }
 
 async function main(): Promise<void> {
-  ensureContainerSystemRunning();
+  await ensureContainerSystemRunning();
   initDatabase();
   logger.info('Database initialized');
   loadState();
