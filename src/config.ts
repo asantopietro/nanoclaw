@@ -85,6 +85,12 @@ export const K8S_AGENT_RESOURCE_LIMITS = {
 export const TIMEZONE =
   process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+// --- Gitea integration (forwarded to agent containers) ---
+export const GITEA_HOST = process.env.GITEA_HOST || '';
+export const GITEA_USER = process.env.GITEA_USER || '';
+export const GITEA_GIT_NAME = process.env.GITEA_GIT_NAME || '';
+export const GITEA_GIT_EMAIL = process.env.GITEA_GIT_EMAIL || '';
+
 // --- API channel config ---
 export const API_PORT = parseInt(process.env.API_PORT || '0', 10);
 export const API_KEY = process.env.API_KEY || '';

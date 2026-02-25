@@ -7,6 +7,10 @@ import { PassThrough, Readable } from 'stream';
 
 import {
   CONTAINER_IMAGE,
+  GITEA_GIT_EMAIL,
+  GITEA_GIT_NAME,
+  GITEA_HOST,
+  GITEA_USER,
   K8S_AGENT_NODE_SELECTOR,
   K8S_AGENT_RESOURCE_LIMITS,
   K8S_NAMESPACE,
@@ -82,7 +86,21 @@ export async function createAgentJob(spec: AgentJobSpec): Promise<void> {
       name: 'CLAUDE_CODE_OAUTH_TOKEN',
       valueFrom: { secretKeyRef: { name: K8S_SECRET_NAME, key: 'CLAUDE_CODE_OAUTH_TOKEN', optional: true } },
     },
+    {
+      name: 'GITEA_TOKEN',
+      valueFrom: { secretKeyRef: { name: K8S_SECRET_NAME, key: 'GITEA_TOKEN', optional: true } },
+    },
   ];
+
+  // Gitea integration env vars (non-secret, forwarded from orchestrator config)
+  if (GITEA_HOST) {
+    envVars.push(
+      { name: 'GITEA_HOST', value: GITEA_HOST },
+      { name: 'GITEA_USER', value: GITEA_USER },
+      ...(GITEA_GIT_NAME ? [{ name: 'GITEA_GIT_NAME', value: GITEA_GIT_NAME }] : []),
+      ...(GITEA_GIT_EMAIL ? [{ name: 'GITEA_GIT_EMAIL', value: GITEA_GIT_EMAIL }] : []),
+    );
+  }
 
   const job: k8s.V1Job = {
     apiVersion: 'batch/v1',
@@ -124,7 +142,14 @@ export async function createAgentJob(spec: AgentJobSpec): Promise<void> {
               name: 'agent',
               image: CONTAINER_IMAGE,
               env: [...envVars, ...secretEnvVars],
-              volumeMounts,
+              volumeMounts: [
+                ...volumeMounts,
+                {
+                  name: 'ca-certificates',
+                  mountPath: '/etc/ssl/certs/ca-certificates.crt',
+                  readOnly: true,
+                },
+              ],
               resources: {
                 limits: {
                   cpu: K8S_AGENT_RESOURCE_LIMITS.cpu,
@@ -141,6 +166,10 @@ export async function createAgentJob(spec: AgentJobSpec): Promise<void> {
             {
               name: 'data',
               persistentVolumeClaim: { claimName: K8S_PVC_NAME },
+            },
+            {
+              name: 'ca-certificates',
+              hostPath: { path: '/etc/ssl/certs/ca-certificates.crt', type: 'File' },
             },
           ],
         },
