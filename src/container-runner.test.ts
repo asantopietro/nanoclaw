@@ -203,4 +203,37 @@ describe('container-runner timeout behavior', () => {
     expect(result.status).toBe('success');
     expect(result.newSessionId).toBe('session-456');
   });
+
+  it('delta markers flow through sentinel pipeline', async () => {
+    const onOutput = vi.fn(async () => {});
+    const resultPromise = runContainerAgent(
+      testGroup,
+      testInput,
+      () => {},
+      onOutput,
+    );
+
+    // Emit 2 deltas then a success result
+    emitOutputMarker(fakeProc, { status: 'delta', result: null, delta: 'Hello' });
+    emitOutputMarker(fakeProc, { status: 'delta', result: null, delta: ' world' });
+    emitOutputMarker(fakeProc, {
+      status: 'success',
+      result: 'Hello world',
+      newSessionId: 'session-delta',
+    });
+
+    await vi.advanceTimersByTimeAsync(10);
+
+    fakeProc.emit('close', 0);
+    await vi.advanceTimersByTimeAsync(10);
+
+    const result = await resultPromise;
+    expect(result.status).toBe('success');
+    expect(result.newSessionId).toBe('session-delta');
+
+    expect(onOutput).toHaveBeenCalledTimes(3);
+    expect(onOutput).toHaveBeenNthCalledWith(1, expect.objectContaining({ status: 'delta', delta: 'Hello' }));
+    expect(onOutput).toHaveBeenNthCalledWith(2, expect.objectContaining({ status: 'delta', delta: ' world' }));
+    expect(onOutput).toHaveBeenNthCalledWith(3, expect.objectContaining({ status: 'success', result: 'Hello world' }));
+  });
 });

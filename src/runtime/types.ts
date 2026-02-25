@@ -3,10 +3,11 @@ import { ContainerHandle } from '../group-queue.js';
 import { RegisteredGroup } from '../types.js';
 
 export interface ContainerOutput {
-  status: 'success' | 'error';
+  status: 'success' | 'error' | 'delta';
   result: string | null;
   newSessionId?: string;
   error?: string;
+  delta?: string;
 }
 
 export interface ContainerInput {

@@ -31,10 +31,11 @@ interface ContainerInput {
 }
 
 interface ContainerOutput {
-  status: 'success' | 'error';
+  status: 'success' | 'error' | 'delta';
   result: string | null;
   newSessionId?: string;
   error?: string;
+  delta?: string;
 }
 
 interface SessionEntry {
@@ -438,6 +439,7 @@ async function runQuery(
       env: sdkEnv,
       permissionMode: 'bypassPermissions',
       allowDangerouslySkipPermissions: true,
+      includePartialMessages: true,
       settingSources: ['project', 'user'],
       mcpServers: {
         nanoclaw: {
@@ -472,6 +474,13 @@ async function runQuery(
     if (message.type === 'system' && (message as { subtype?: string }).subtype === 'task_notification') {
       const tn = message as { task_id: string; status: string; summary: string };
       log(`Task notification: task=${tn.task_id} status=${tn.status} summary=${tn.summary}`);
+    }
+
+    if (message.type === 'stream_event') {
+      const event = (message as { event?: { type?: string; delta?: { type?: string; text?: string } } }).event;
+      if (event?.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) {
+        writeOutput({ status: 'delta', result: null, delta: event.delta.text });
+      }
     }
 
     if (message.type === 'result') {

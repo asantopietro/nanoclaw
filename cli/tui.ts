@@ -125,6 +125,7 @@ editor.setAutocompleteProvider(
     [
       { name: "clear", description: "Clear all messages" },
       { name: "quit", description: "Close connection and exit" },
+      { name: "exit", description: "Close connection and exit" },
     ],
     process.cwd(),
   ),
@@ -133,6 +134,8 @@ tui.addChild(editor);
 tui.setFocus(editor);
 
 let loader: Loader | null = null;
+let streamingMd: Markdown | null = null;
+let streamingText = '';
 
 function addUserMessage(text: string) {
   const children = tui.children;
@@ -173,6 +176,22 @@ function hideLoader() {
   tui.requestRender();
 }
 
+function finalizeStream() {
+  if (!streamingMd) return;
+  if (!streamingText.trim()) {
+    tui.removeChild(streamingMd);
+  } else {
+    const children = tui.children;
+    const mdIndex = children.indexOf(streamingMd);
+    if (mdIndex !== -1) {
+      children.splice(mdIndex + 1, 0, new Spacer(1));
+    }
+  }
+  streamingMd = null;
+  streamingText = '';
+  tui.requestRender();
+}
+
 function clearMessages() {
   const children = tui.children;
   // Keep header (0), spacer (1), and editor (last)
@@ -204,20 +223,47 @@ ws.on("message", (data) => {
       editor.disableSubmit = true;
       showLoader();
     } else {
+      finalizeStream();
       hideLoader();
       editor.disableSubmit = false;
     }
     return;
   }
 
+  if (msg.type === "delta") {
+    if (!streamingMd) {
+      hideLoader();
+      streamingMd = new Markdown("", 1, 0, markdownTheme);
+      const children = tui.children;
+      children.splice(children.length - 1, 0, streamingMd);
+    }
+    streamingText += msg.text;
+    streamingMd.setText(streamingText);
+    tui.requestRender();
+    return;
+  }
+
   if (msg.type === "message") {
     hideLoader();
     editor.disableSubmit = false;
-    addAgentMessage(msg.text);
+    if (streamingMd) {
+      streamingMd.setText(msg.text);
+      const children = tui.children;
+      const mdIndex = children.indexOf(streamingMd);
+      if (mdIndex !== -1) {
+        children.splice(mdIndex + 1, 0, new Spacer(1));
+      }
+      streamingMd = null;
+      streamingText = "";
+      tui.requestRender();
+    } else {
+      addAgentMessage(msg.text);
+    }
   }
 });
 
 ws.on("close", (code, reason) => {
+  finalizeStream();
   tui.stop();
   console.log(`Disconnected (${code}: ${reason.toString() || "closed"})`);
   process.exit(0);
@@ -240,7 +286,7 @@ editor.onSubmit = (value: string) => {
     return;
   }
 
-  if (trimmed === "/quit") {
+  if (trimmed === "/quit" || trimmed === "/exit") {
     ws.close(1000, "user exit");
     return;
   }

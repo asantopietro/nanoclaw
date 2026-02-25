@@ -255,6 +255,40 @@ describe('ApiChannel', () => {
     });
   });
 
+  describe('sendDelta', () => {
+    it('delivers delta to connected WebSocket', async () => {
+      port = getPort();
+      const opts = createTestOpts();
+      channel = new ApiChannel(port, opts);
+      await channel.connect();
+
+      const ws = new WebSocket(`ws://localhost:${port}/ws?group=main`, {
+        headers: { Authorization: 'Bearer test-key-123' },
+      });
+      await new Promise<void>((resolve) => ws.on('open', resolve));
+
+      const received = new Promise<Record<string, unknown>>((resolve) => {
+        ws.on('message', (data) => resolve(JSON.parse(data.toString())));
+      });
+
+      await channel.sendDelta('api:main', 'Hello');
+
+      const msg = await received;
+      expect(msg.type).toBe('delta');
+      expect(msg.text).toBe('Hello');
+      expect(msg.timestamp).toBeUndefined();
+      ws.close();
+    });
+
+    it('does not throw when no client is connected', async () => {
+      port = getPort();
+      channel = new ApiChannel(port, createTestOpts());
+      await channel.connect();
+
+      await expect(channel.sendDelta('api:main', 'No one listening')).resolves.toBeUndefined();
+    });
+  });
+
   describe('inbound messages', () => {
     it('calls onMessage for valid client message', async () => {
       port = getPort();

@@ -128,6 +128,12 @@ export class ApiChannel implements Channel {
     ws.send(JSON.stringify({ type: 'message', text, timestamp: new Date().toISOString() }));
   }
 
+  async sendDelta(jid: string, text: string): Promise<void> {
+    const ws = this.connections.get(jid);
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'delta', text }));
+  }
+
   isConnected(): boolean {
     return this.connected;
   }
