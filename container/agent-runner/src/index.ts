@@ -588,6 +588,30 @@ async function main(): Promise<void> {
     }
   } catch (err) {
     const errorMessage = err instanceof Error ? err.message : String(err);
+
+    // If the error occurred while trying to resume a session, the transcript
+    // may be missing or corrupted. Retry once with a fresh session to avoid
+    // a crash loop where the stale session ID gets re-persisted indefinitely.
+    if (sessionId) {
+      log(`Agent error during session resume (${sessionId}): ${errorMessage}`);
+      log('Retrying with a fresh session...');
+      try {
+        sessionId = undefined;
+        resumeAt = undefined;
+        const retryResult = await runQuery(prompt, undefined, mcpServerPath, containerInput, sdkEnv);
+        if (retryResult.newSessionId) {
+          sessionId = retryResult.newSessionId;
+        }
+        writeOutput({ status: 'success', result: null, newSessionId: sessionId });
+        process.exit(0);
+      } catch (retryErr) {
+        const retryMessage = retryErr instanceof Error ? retryErr.message : String(retryErr);
+        log(`Fresh session also failed: ${retryMessage}`);
+        writeOutput({ status: 'error', result: null, error: retryMessage });
+        process.exit(1);
+      }
+    }
+
     log(`Agent error: ${errorMessage}`);
     writeOutput({
       status: 'error',
