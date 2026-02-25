@@ -1,0 +1,19 @@
+{
+  "name": "nanoclaw-tui",
+  "version": "1.0.0",
+  "description": "Terminal UI client for NanoClaw",
+  "type": "module",
+  "scripts": {
+    "start": "tsx tui.ts"
+  },
+  "dependencies": {
+    "@mariozechner/pi-tui": "^0.55.0",
+    "ws": "^8.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.3.0",
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

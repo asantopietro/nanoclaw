@@ -15,7 +15,7 @@
     "setup": "tsx setup/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "tui": "tsx cli/tui.ts"
+    "tui": "npm start --prefix cli"
   },
   "dependencies": {
     "@kubernetes/client-node": "^1.4.0",
