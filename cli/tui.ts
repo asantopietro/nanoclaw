@@ -123,7 +123,7 @@ const editor = new Editor(tui, editorTheme);
 editor.setAutocompleteProvider(
   new CombinedAutocompleteProvider(
     [
-      { name: "clear", description: "Clear all messages" },
+      { name: "clear", description: "Clear conversation context" },
       { name: "quit", description: "Close connection and exit" },
       { name: "exit", description: "Close connection and exit" },
     ],
@@ -291,19 +291,48 @@ ws.on("error", (err) => {
   process.exit(1);
 });
 
+// --- Commands ---
+
+const localCommands: Record<string, () => void> = {
+  quit: () => ws.close(1000, "user exit"),
+  exit: () => ws.close(1000, "user exit"),
+};
+
+const serverCommands: Record<string, () => void> = {
+  clear: () => {
+    clearMessages();
+    addAgentMessage("Context cleared.");
+  },
+};
+
+function sendCommand(name: string): void {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: "command", command: name }));
+  }
+}
+
 // --- Editor submit ---
 
 editor.onSubmit = (value: string) => {
   const trimmed = value.trim();
   if (!trimmed) return;
 
-  if (trimmed === "/clear") {
-    clearMessages();
-    return;
-  }
+  const cmdMatch = trimmed.match(/^\/(\S+)$/);
+  if (cmdMatch) {
+    const name = cmdMatch[1].toLowerCase();
 
-  if (trimmed === "/quit" || trimmed === "/exit") {
-    ws.close(1000, "user exit");
+    if (localCommands[name]) {
+      localCommands[name]();
+      return;
+    }
+
+    if (serverCommands[name]) {
+      serverCommands[name]();
+      sendCommand(name);
+      return;
+    }
+
+    addAgentMessage(`Unknown command: /${name}`);
     return;
   }
 

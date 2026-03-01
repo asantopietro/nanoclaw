@@ -3,12 +3,15 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   _initTestDatabase,
   createTask,
+  deleteSession,
   deleteTask,
   getAllChats,
   getChatHistory,
   getMessagesSince,
   getNewMessages,
+  getSession,
   getTaskById,
+  setSession,
   storeChatMetadata,
   storeMessage,
   updateTask,
@@ -368,5 +371,21 @@ describe('task CRUD', () => {
 
     deleteTask('task-3');
     expect(getTaskById('task-3')).toBeUndefined();
+  });
+});
+
+// --- deleteSession ---
+
+describe('deleteSession', () => {
+  it('removes an existing session', () => {
+    setSession('main', 'sess-abc');
+    expect(getSession('main')).toBe('sess-abc');
+
+    deleteSession('main');
+    expect(getSession('main')).toBeUndefined();
+  });
+
+  it('is a no-op when session does not exist', () => {
+    expect(() => deleteSession('nonexistent')).not.toThrow();
   });
 });

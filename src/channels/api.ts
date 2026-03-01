@@ -16,12 +16,12 @@ export interface ApiChannelOpts {
   onBotResponse: (jid: string, text: string, timestamp: string) => void;
   getChatHistory: (jid: string, limit: number) => NewMessage[];
   isGroupActive: (jid: string) => boolean;
+  onCommand: (jid: string, command: string) => void;
 }
 
-interface ClientMessage {
-  type: 'message';
-  text: string;
-}
+type ClientMessage =
+  | { type: 'message'; text: string }
+  | { type: 'command'; command: string };
 
 export class ApiChannel implements Channel {
   name = 'api';
@@ -98,6 +98,12 @@ export class ApiChannel implements Channel {
       ws.on('message', (data) => {
         try {
           const parsed = JSON.parse(data.toString()) as ClientMessage;
+
+          if (parsed.type === 'command') {
+            this.opts.onCommand(jid, parsed.command);
+            return;
+          }
+
           if (parsed.type !== 'message' || !parsed.text) return;
 
           const msg = {

@@ -12,6 +12,7 @@ import {
   TRIGGER_PATTERN,
 } from './config.js';
 import { ApiChannel } from './channels/api.js';
+import { parseCommand } from './commands.js';
 import {
   ContainerOutput,
   runContainerAgent,
@@ -22,6 +23,7 @@ import { getRuntime } from './container-runtime.js';
 import {
   getAllChats,
   getAllRegisteredGroups,
+  deleteSession,
   getAllSessions,
   getAllTasks,
   getChatHistory,
@@ -103,6 +105,35 @@ function registerGroup(jid: string, group: RegisteredGroup): void {
     { jid, name: group.name, folder: group.folder },
     'Group registered',
   );
+}
+
+function resetSession(chatJid: string): void {
+  const group = registeredGroups[chatJid];
+  if (!group) return;
+
+  delete sessions[group.folder];
+  deleteSession(group.folder);
+
+  if (queue.isGroupActive(chatJid)) {
+    queue.closeStdin(chatJid);
+  }
+
+  saveState();
+  logger.info({ group: group.name }, 'Session cleared via /clear');
+}
+
+async function clearSessionFromMessage(
+  chatJid: string,
+  group: RegisteredGroup,
+  channel: Channel,
+  commandTimestamp: string,
+): Promise<void> {
+  const hadSession = !!sessions[group.folder];
+  lastAgentTimestamp[chatJid] = commandTimestamp;
+  resetSession(chatJid);
+
+  const confirmation = hadSession ? 'Session cleared.' : 'No active session.';
+  await channel.sendMessage(chatJid, confirmation);
 }
 
 /**
@@ -370,6 +401,17 @@ async function startMessageLoop(): Promise<void> {
             if (!hasTrigger) continue;
           }
 
+          const commandMsg = groupMessages.find(
+            (m) => parseCommand(m.content).type !== 'none',
+          );
+          if (commandMsg) {
+            const cmd = parseCommand(commandMsg.content);
+            if (cmd.type === 'clear') {
+              await clearSessionFromMessage(chatJid, group, channel, commandMsg.timestamp);
+            }
+            continue;
+          }
+
           // Pull all messages since lastAgentTimestamp so non-trigger
           // context that accumulated between triggers is included.
           const allPending = getMessagesSince(
@@ -473,6 +515,11 @@ async function main(): Promise<void> {
       },
       getChatHistory: (jid, limit) => getChatHistory(jid, limit),
       isGroupActive: (jid) => queue.isGroupActive(jid),
+      // Commands arrive from the TUI out-of-band (not through the message
+      // store / poll loop), so there is no poll cursor to advance here.
+      onCommand: (jid, command) => {
+        if (command === 'clear') resetSession(jid);
+      },
     });
     channels.push(apiChannel);
     await apiChannel.connect();
