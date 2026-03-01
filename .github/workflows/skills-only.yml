@@ -8,20 +8,25 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
       - name: Check for mixed skill + source changes
         run: |
-          # Check if PR adds new skill files (not just modifies existing)
-          ADDED_SKILLS=$(git diff --name-only --diff-filter=A origin/main...HEAD | grep '^\.claude/skills/' || true)
+          URL="${{ github.server_url }}/api/v1/repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?limit=100"
 
-          # Check if PR touches source
-          CHANGED=$(git diff --name-only origin/main...HEAD)
-          SOURCE=$(echo "$CHANGED" | grep -E '^src/|^container/|^package\.json|^package-lock\.json' || true)
+          # Fetch PR file list; gracefully skip if API is unavailable
+          FILES=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" "$URL" || true)
 
-          # Block if new skills are added AND source is modified
+          if ! echo "$FILES" | jq -e 'type == "array"' > /dev/null 2>&1; then
+            echo "⚠️ Could not fetch PR file list (API unavailable or auth error), skipping check"
+            echo "URL: $URL"
+            exit 0
+          fi
+
+          ADDED_SKILLS=$(echo "$FILES" | jq -r '.[] | select(.status == "added") | .filename' | grep '^\.claude/skills/' || true)
+          SOURCE=$(echo "$FILES" | jq -r '.[].filename' | grep -E '^src/|^container/|^package\.json|^package-lock\.json' || true)
+
+          echo "Added skills: ${ADDED_SKILLS:-<none>}"
+          echo "Source files: ${SOURCE:-<none>}"
+
           if [ -n "$ADDED_SKILLS" ] && [ -n "$SOURCE" ]; then
             echo "❌ PRs that add skills should not modify source files."
             echo ""
@@ -35,18 +40,4 @@ jobs:
             exit 1
           fi
 
-      - name: Comment on failure
-        if: failure()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              body: `This PR adds a skill while also modifying source code. A skill PR should not change source files—the skill should contain **instructions** for Claude to follow. See \`/add-telegram\` for an example.
-
-            If you're fixing a bug or simplifying code, please submit that as a separate PR.
-
-            See [CONTRIBUTING.md](https://github.com/${context.repo.owner}/${context.repo.repo}/blob/main/CONTRIBUTING.md) for details.`
-            })
+          echo "✅ Check passed"

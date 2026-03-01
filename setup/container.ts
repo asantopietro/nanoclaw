@@ -23,13 +23,24 @@ function parseArgs(args: string[]): { runtime: string } {
 export async function run(args: string[]): Promise<void> {
   const projectRoot = process.cwd();
   const { runtime } = parseArgs(args);
-  const image = 'nanoclaw-agent:latest';
+
+  // Derive SHA tag for traceability; fall back to 'unknown' if git unavailable
+  let shaTag = 'unknown';
+  try {
+    shaTag = execSync('git rev-parse --short HEAD', { encoding: 'utf-8', cwd: projectRoot }).trim();
+  } catch {
+    // non-git environment; proceed with 'unknown'
+  }
+
+  const image = `nanoclaw-agent:${shaTag}`;
+  const imageLatest = 'nanoclaw-agent:latest';
   const logFile = path.join(projectRoot, 'logs', 'setup.log');
 
   if (!runtime) {
     emitStatus('SETUP_CONTAINER', {
       RUNTIME: 'unknown',
-      IMAGE: image,
+      IMAGE: imageLatest,
+      SHA_TAG: shaTag,
       BUILD_OK: false,
       TEST_OK: false,
       STATUS: 'failed',
@@ -42,7 +53,7 @@ export async function run(args: string[]): Promise<void> {
   // Validate runtime availability
   if (runtime === 'apple-container' && !commandExists('container')) {
     emitStatus('SETUP_CONTAINER', {
-      RUNTIME: runtime, IMAGE: image, BUILD_OK: false, TEST_OK: false,
+      RUNTIME: runtime, IMAGE: imageLatest, SHA_TAG: shaTag, BUILD_OK: false, TEST_OK: false,
       STATUS: 'failed', ERROR: 'runtime_not_available', LOG: 'logs/setup.log',
     });
     process.exit(2);
@@ -51,7 +62,7 @@ export async function run(args: string[]): Promise<void> {
   if (runtime === 'docker') {
     if (!commandExists('docker')) {
       emitStatus('SETUP_CONTAINER', {
-        RUNTIME: runtime, IMAGE: image, BUILD_OK: false, TEST_OK: false,
+        RUNTIME: runtime, IMAGE: imageLatest, SHA_TAG: shaTag, BUILD_OK: false, TEST_OK: false,
         STATUS: 'failed', ERROR: 'runtime_not_available', LOG: 'logs/setup.log',
       });
       process.exit(2);
@@ -60,7 +71,7 @@ export async function run(args: string[]): Promise<void> {
       execSync('docker info', { stdio: 'ignore' });
     } catch {
       emitStatus('SETUP_CONTAINER', {
-        RUNTIME: runtime, IMAGE: image, BUILD_OK: false, TEST_OK: false,
+        RUNTIME: runtime, IMAGE: imageLatest, SHA_TAG: shaTag, BUILD_OK: false, TEST_OK: false,
         STATUS: 'failed', ERROR: 'runtime_not_available', LOG: 'logs/setup.log',
       });
       process.exit(2);
@@ -69,7 +80,7 @@ export async function run(args: string[]): Promise<void> {
 
   if (!['apple-container', 'docker'].includes(runtime)) {
     emitStatus('SETUP_CONTAINER', {
-      RUNTIME: runtime, IMAGE: image, BUILD_OK: false, TEST_OK: false,
+      RUNTIME: runtime, IMAGE: imageLatest, SHA_TAG: shaTag, BUILD_OK: false, TEST_OK: false,
       STATUS: 'failed', ERROR: 'unknown_runtime', LOG: 'logs/setup.log',
     });
     process.exit(4);
@@ -78,21 +89,24 @@ export async function run(args: string[]): Promise<void> {
   const buildCmd = runtime === 'apple-container' ? 'container build' : 'docker build';
   const runCmd = runtime === 'apple-container' ? 'container' : 'docker';
 
-  // Build
+  // Build with SHA tag, then also tag as latest
   let buildOk = false;
-  logger.info({ runtime }, 'Building container');
+  logger.info({ runtime, shaTag }, 'Building container');
   try {
     execSync(`${buildCmd} -t ${image} .`, {
       cwd: path.join(projectRoot, 'container'),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    execSync(`${buildCmd.split(' ')[0]} tag ${image} ${imageLatest}`, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     buildOk = true;
-    logger.info('Container build succeeded');
+    logger.info({ shaTag }, 'Container build succeeded');
   } catch (err) {
     logger.error({ err }, 'Container build failed');
   }
 
-  // Test
+  // Test against the SHA-tagged image
   let testOk = false;
   if (buildOk) {
     logger.info('Testing container');
@@ -112,7 +126,8 @@ export async function run(args: string[]): Promise<void> {
 
   emitStatus('SETUP_CONTAINER', {
     RUNTIME: runtime,
-    IMAGE: image,
+    IMAGE: imageLatest,
+    SHA_TAG: shaTag,
     BUILD_OK: buildOk,
     TEST_OK: testOk,
     STATUS: status,
