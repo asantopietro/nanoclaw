@@ -13,10 +13,10 @@ jobs:
           URL="${{ github.server_url }}/api/v1/repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?limit=100"
 
           # Fetch PR file list; gracefully skip if API is unavailable
-          FILES=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" "$URL" || true)
+          FILES=$(curl -s -H "Authorization: token ${{ secrets.CI_SKILL_PR_CHECK_TOKEN }}" "$URL" || true)
 
           if ! echo "$FILES" | jq -e 'type == "array"' > /dev/null 2>&1; then
-            echo "⚠️ Could not fetch PR file list (API unavailable or auth error), skipping check"
+            echo "WARNING: Could not fetch PR file list (API unavailable or auth error), skipping check"
             echo "URL: $URL"
             exit 0
           fi
@@ -28,7 +28,7 @@ jobs:
           echo "Source files: ${SOURCE:-<none>}"
 
           if [ -n "$ADDED_SKILLS" ] && [ -n "$SOURCE" ]; then
-            echo "❌ PRs that add skills should not modify source files."
+            echo "FAILED: PRs that add skills should not modify source files."
             echo ""
             echo "New skill files:"
             echo "$ADDED_SKILLS"
@@ -40,4 +40,4 @@ jobs:
             exit 1
           fi
 
-          echo "✅ Check passed"
+          echo "Check passed"
