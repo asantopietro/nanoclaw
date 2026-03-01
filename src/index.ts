@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
@@ -23,6 +24,7 @@ import {
   getAllRegisteredGroups,
   getAllSessions,
   getAllTasks,
+  getChatHistory,
   getMessagesSince,
   getNewMessages,
   getRouterState,
@@ -32,6 +34,7 @@ import {
   setSession,
   storeChatMetadata,
   storeMessage,
+  storeMessageDirect,
 } from './db.js';
 import { GroupQueue } from './group-queue.js';
 import { resolveGroupFolderPath } from './group-folder.js';
@@ -456,6 +459,20 @@ async function main(): Promise<void> {
     const apiChannel = new ApiChannel(API_PORT, {
       ...channelOpts,
       registerGroup,
+      onBotResponse: (jid, text, timestamp) => {
+        storeMessageDirect({
+          id: crypto.randomUUID(),
+          chat_jid: jid,
+          sender: ASSISTANT_NAME,
+          sender_name: ASSISTANT_NAME,
+          content: text,
+          timestamp,
+          is_from_me: true,
+          is_bot_message: true,
+        });
+      },
+      getChatHistory: (jid, limit) => getChatHistory(jid, limit),
+      isGroupActive: (jid) => queue.isGroupActive(jid),
     });
     channels.push(apiChannel);
     await apiChannel.connect();

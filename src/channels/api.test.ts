@@ -23,6 +23,9 @@ function createTestOpts(overrides?: Partial<ApiChannelOpts>): ApiChannelOpts {
     onChatMetadata: vi.fn(),
     registeredGroups: vi.fn(() => ({})),
     registerGroup: vi.fn(),
+    onBotResponse: vi.fn(),
+    getChatHistory: vi.fn(() => []),
+    isGroupActive: vi.fn(() => false),
     ...overrides,
   };
 }
@@ -286,6 +289,96 @@ describe('ApiChannel', () => {
       await channel.connect();
 
       await expect(channel.sendDelta('api:main', 'No one listening')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('bot response persistence', () => {
+    it('calls onBotResponse when sending a message', async () => {
+      port = getPort();
+      const opts = createTestOpts();
+      channel = new ApiChannel(port, opts);
+      await channel.connect();
+
+      await channel.sendMessage('api:main', 'Hello from agent');
+
+      expect(opts.onBotResponse).toHaveBeenCalledWith(
+        'api:main',
+        'Hello from agent',
+        expect.any(String),
+      );
+    });
+
+    it('calls onBotResponse even when no client is connected', async () => {
+      port = getPort();
+      const opts = createTestOpts();
+      channel = new ApiChannel(port, opts);
+      await channel.connect();
+
+      await channel.sendMessage('api:main', 'No one listening');
+
+      expect(opts.onBotResponse).toHaveBeenCalledWith(
+        'api:main',
+        'No one listening',
+        expect.any(String),
+      );
+    });
+  });
+
+  describe('history on connect', () => {
+    it('sends history message to new connection', async () => {
+      port = getPort();
+      const opts = createTestOpts({
+        getChatHistory: vi.fn(() => [
+          { id: '1', chat_jid: 'api:main', sender: 'api-user', sender_name: 'API User', content: 'hi', timestamp: '2024-01-01T00:00:01.000Z', is_bot_message: false },
+          { id: '2', chat_jid: 'api:main', sender: 'Bot', sender_name: 'Bot', content: 'hello', timestamp: '2024-01-01T00:00:02.000Z', is_bot_message: true },
+        ]),
+        isGroupActive: vi.fn(() => false),
+      });
+      channel = new ApiChannel(port, opts);
+      await channel.connect();
+
+      const ws = new WebSocket(`ws://localhost:${port}/ws?group=main`, {
+        headers: { Authorization: 'Bearer test-key-123' },
+      });
+
+      const received = new Promise<Record<string, unknown>>((resolve) => {
+        ws.on('message', (data) => resolve(JSON.parse(data.toString())));
+      });
+
+      await new Promise<void>((resolve) => ws.on('open', resolve));
+
+      const msg = await received;
+      expect(msg.type).toBe('history');
+      expect(msg.agentActive).toBe(false);
+      const messages = msg.messages as Array<{ role: string; text: string }>;
+      expect(messages).toHaveLength(2);
+      expect(messages[0]).toEqual(expect.objectContaining({ role: 'user', text: 'hi' }));
+      expect(messages[1]).toEqual(expect.objectContaining({ role: 'assistant', text: 'hello' }));
+      ws.close();
+    });
+
+    it('sends agentActive true when group is active', async () => {
+      port = getPort();
+      const opts = createTestOpts({
+        isGroupActive: vi.fn(() => true),
+      });
+      channel = new ApiChannel(port, opts);
+      await channel.connect();
+
+      const ws = new WebSocket(`ws://localhost:${port}/ws?group=main`, {
+        headers: { Authorization: 'Bearer test-key-123' },
+      });
+
+      const received = new Promise<Record<string, unknown>>((resolve) => {
+        ws.on('message', (data) => resolve(JSON.parse(data.toString())));
+      });
+
+      await new Promise<void>((resolve) => ws.on('open', resolve));
+
+      const msg = await received;
+      expect(msg.type).toBe('history');
+      expect(msg.agentActive).toBe(true);
+      ws.close();
     });
   });
 

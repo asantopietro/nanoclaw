@@ -34,6 +34,34 @@ describe('GroupQueue', () => {
     vi.useRealTimers();
   });
 
+  // --- isGroupActive ---
+
+  it('isGroupActive returns false for unknown group', () => {
+    expect(queue.isGroupActive('unknown@g.us')).toBe(false);
+  });
+
+  it('isGroupActive returns true while container is running', async () => {
+    let resolveProcess: () => void;
+
+    const processMessages = vi.fn(async () => {
+      await new Promise<void>((resolve) => {
+        resolveProcess = resolve;
+      });
+      return true;
+    });
+
+    queue.setProcessMessagesFn(processMessages);
+    queue.enqueueMessageCheck('group1@g.us');
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(queue.isGroupActive('group1@g.us')).toBe(true);
+
+    resolveProcess!();
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(queue.isGroupActive('group1@g.us')).toBe(false);
+  });
+
   // --- Single group at a time ---
 
   it('only runs one container per group at a time', async () => {

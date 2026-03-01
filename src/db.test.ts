@@ -5,6 +5,7 @@ import {
   createTask,
   deleteTask,
   getAllChats,
+  getChatHistory,
   getMessagesSince,
   getNewMessages,
   getTaskById,
@@ -26,6 +27,7 @@ function store(overrides: {
   content: string;
   timestamp: string;
   is_from_me?: boolean;
+  is_bot_message?: boolean;
 }) {
   storeMessage({
     id: overrides.id,
@@ -35,6 +37,7 @@ function store(overrides: {
     content: overrides.content,
     timestamp: overrides.timestamp,
     is_from_me: overrides.is_from_me ?? false,
+    is_bot_message: overrides.is_bot_message ?? false,
   });
 }
 
@@ -263,6 +266,48 @@ describe('storeChatMetadata', () => {
     storeChatMetadata('group@g.us', '2024-01-01T00:00:01.000Z');
     const chats = getAllChats();
     expect(chats[0].last_message_time).toBe('2024-01-01T00:00:05.000Z');
+  });
+});
+
+// --- getChatHistory ---
+
+describe('getChatHistory', () => {
+  beforeEach(() => {
+    storeChatMetadata('group@g.us', '2024-01-01T00:00:00.000Z');
+
+    store({
+      id: 'h1', chat_jid: 'group@g.us', sender: 'Alice@s.whatsapp.net',
+      sender_name: 'Alice', content: 'hello', timestamp: '2024-01-01T00:00:01.000Z',
+    });
+    store({
+      id: 'h2', chat_jid: 'group@g.us', sender: 'Bot@s.whatsapp.net',
+      sender_name: 'Bot', content: 'bot reply', timestamp: '2024-01-01T00:00:02.000Z',
+      is_bot_message: true,
+    });
+    store({
+      id: 'h3', chat_jid: 'group@g.us', sender: 'Bob@s.whatsapp.net',
+      sender_name: 'Bob', content: 'follow up', timestamp: '2024-01-01T00:00:03.000Z',
+    });
+  });
+
+  it('returns both user and bot messages in chronological order', () => {
+    const msgs = getChatHistory('group@g.us', 50);
+    expect(msgs).toHaveLength(3);
+    expect(msgs[0].content).toBe('hello');
+    expect(msgs[1].content).toBe('bot reply');
+    expect(msgs[2].content).toBe('follow up');
+  });
+
+  it('respects limit and returns most recent messages', () => {
+    const msgs = getChatHistory('group@g.us', 2);
+    expect(msgs).toHaveLength(2);
+    expect(msgs[0].content).toBe('bot reply');
+    expect(msgs[1].content).toBe('follow up');
+  });
+
+  it('returns empty for unknown JID', () => {
+    const msgs = getChatHistory('unknown@g.us', 50);
+    expect(msgs).toHaveLength(0);
   });
 });
 

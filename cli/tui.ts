@@ -162,7 +162,7 @@ function showLoader() {
     tui,
     (s) => chalk.cyan(s),
     (s) => chalk.dim(s),
-    "Thinking...",
+    "Working...",
   );
   const children = tui.children;
   children.splice(children.length - 1, 0, loader);
@@ -217,6 +217,22 @@ ws.on("open", () => {
 
 ws.on("message", (data) => {
   const msg = JSON.parse(data.toString());
+
+  if (msg.type === "history") {
+    clearMessages();
+    for (const entry of msg.messages) {
+      if (entry.role === "assistant") {
+        addAgentMessage(entry.text);
+      } else {
+        addUserMessage(entry.text);
+      }
+    }
+    if (msg.agentActive) {
+      editor.disableSubmit = true;
+      showLoader();
+    }
+    return;
+  }
 
   if (msg.type === "typing") {
     if (msg.isTyping) {

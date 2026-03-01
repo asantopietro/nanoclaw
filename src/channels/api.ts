@@ -6,13 +6,16 @@ import { WebSocketServer, WebSocket } from 'ws';
 
 import { API_DEFAULT_GROUP, API_KEY } from '../config.js';
 import { logger } from '../logger.js';
-import { Channel, OnInboundMessage, OnChatMetadata, RegisteredGroup } from '../types.js';
+import { Channel, NewMessage, OnInboundMessage, OnChatMetadata, RegisteredGroup } from '../types.js';
 
 export interface ApiChannelOpts {
   onMessage: OnInboundMessage;
   onChatMetadata: OnChatMetadata;
   registeredGroups: () => Record<string, RegisteredGroup>;
   registerGroup: (jid: string, group: RegisteredGroup) => void;
+  onBotResponse: (jid: string, text: string, timestamp: string) => void;
+  getChatHistory: (jid: string, limit: number) => NewMessage[];
+  isGroupActive: (jid: string) => boolean;
 }
 
 interface ClientMessage {
@@ -71,6 +74,16 @@ export class ApiChannel implements Channel {
       const group = url.searchParams.get('group') || API_DEFAULT_GROUP;
       const jid = `api:${group}`;
 
+      // Send history before registering connection to prevent race with live messages
+      const history = this.opts.getChatHistory(jid, 50);
+      const historyMessages = history.map((m) => ({
+        role: m.is_bot_message ? 'assistant' : 'user',
+        text: m.content,
+        timestamp: m.timestamp,
+      }));
+      const agentActive = this.opts.isGroupActive(jid);
+      ws.send(JSON.stringify({ type: 'history', messages: historyMessages, agentActive }));
+
       // Replace existing connection for this JID
       const existing = this.connections.get(jid);
       if (existing && existing.readyState === WebSocket.OPEN) {
@@ -123,9 +136,11 @@ export class ApiChannel implements Channel {
   }
 
   async sendMessage(jid: string, text: string): Promise<void> {
+    const timestamp = new Date().toISOString();
+    this.opts.onBotResponse(jid, text, timestamp);
     const ws = this.connections.get(jid);
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: 'message', text, timestamp: new Date().toISOString() }));
+    ws.send(JSON.stringify({ type: 'message', text, timestamp }));
   }
 
   async sendDelta(jid: string, text: string): Promise<void> {

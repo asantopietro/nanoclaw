@@ -329,6 +329,11 @@ export class GroupQueue {
     }
   }
 
+  isGroupActive(groupJid: string): boolean {
+    const state = this.groups.get(groupJid);
+    return state?.active === true;
+  }
+
   async shutdown(_gracePeriodMs: number): Promise<void> {
     this.shuttingDown = true;
 
