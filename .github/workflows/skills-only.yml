@@ -2,7 +2,7 @@ name: Skill PR Check
 
 on:
   pull_request:
-    branches: [main]
+    branches: [k8s/main]
 
 jobs:
   check:
